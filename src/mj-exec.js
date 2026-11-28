@@ -204,6 +204,7 @@ Object.assign(Interp.prototype, {
     return a === b;
   },
   matchPattern(v, pat, env) {
+    if (pat.k === 'any') return true;
     if (pat.k === 'tpat') {
       if (pat.type.n === 'var') { this.bindVar(env, pat.n, v); return true; }
       const prim = ['int', 'double', 'long', 'boolean', 'char'].includes(pat.type.n);
@@ -256,7 +257,8 @@ Object.assign(Interp.prototype, {
     }
     if (start < 0) { start = s.cases.findIndex(c => c.isDefault); benv = new Env(senv); }
     if (start < 0) {
-      if (isExpr || s.cases.some(c => c.labels.some(l => l.k === 'tpat' || l.k === 'rpat'))) this.throwJava('MatchException', null);
+      // javac rejects a switch expression (or a pattern switch) that does not cover every input
+      if (isExpr || s.cases.some(c => c.labels.some(l => l.k === 'tpat' || l.k === 'rpat'))) this.semErr(`the switch ${isExpr ? 'expression' : 'statement'} does not cover all possible input values`, s.ln);
       return undefined;
     }
     if (s.arrow) {
@@ -464,6 +466,20 @@ Object.assign(Interp.prototype, {
     };
     return walk(c);
   },
+  // javac resolves a field through the declared (static) type: through a Shape variable,
+  // a field that only a subclass declares is "cannot find symbol" (checked for simple variables)
+  checkStaticTypeField(node, name, env) {
+    if (!env || !node || !node.obj) return;
+    let e = node.obj, dims = 0;
+    if (e.k === 'idx' && e.arr && e.arr.k === 'name') { dims = 1; e = e.arr; }
+    if (e.k !== 'name') return;
+    const s = env.lookup(e.n);
+    const t = s && s.t;
+    if (!t || !t.n || t.n === 'var' || (t.dims || 0) !== dims) return;
+    const sc = this.classes.get(t.n);
+    if (!sc || sc.builtin || (t.args && t.args.length)) return;
+    if (!this.fieldLookup(sc, name)) this.semErr(`cannot find symbol\n  symbol:   variable ${name}\n  location: class ${sc.name}`, node.ln);
+  },
   checkPrivateField(fi, env, ln) {
     if (fi.isPrivate) {
       const from = env && env.frame ? env.frame.cls : null;
@@ -522,6 +538,7 @@ Object.assign(Interp.prototype, {
     if (o instanceof JArray) { if (name === 'length') return o.a.length; }
     if (o instanceof JObject) {
       const fi = this.fieldLookup(o.cls, name);
+      if (fi) this.checkStaticTypeField(node, name, env);
       if (fi) { this.checkPrivateField(fi, env, node.ln); return fi.isStatic ? (this.ensureInit(fi.cls), fi.cls.statics[name]) : o.f[name]; }
       this.semErr(`cannot find symbol\n  symbol:   variable ${name}\n  location: class ${o.cls.name}`, node.ln);
     }
@@ -601,7 +618,7 @@ Object.assign(Interp.prototype, {
     this.checkPrivateField(fi, env, ln);
     return {
       get: () => fi.cls.statics[fi.n],
-      set: (v) => { if (fi.isFinal && !(env.frame && env.frame.m === '<clinit>')) this.semErr(`cannot assign a value to final variable ${fi.n}`, ln); fi.cls.statics[fi.n] = v; }, type: fi.type
+      set: (v) => { if (fi.isFinal && !(env.frame && env.frame.m === '<clinit>')) this.semErr(`cannot assign a value to static final variable ${fi.n}`, ln); fi.cls.statics[fi.n] = v; }, type: fi.type
     };
   },
   evalAssign(n, env) {
@@ -1135,6 +1152,7 @@ Object.assign(Interp.prototype, {
       this.ensureInit(mm.cls);
       let self = null;
       if (!mm.m.isStatic) self = mm.cls.implicit ? this.makeImplicitInstance() : this.instantiate(mm.cls, [], 1);
+      if (this.opts.args && mm.args.length) mm.args = [new JArray(T_STRING, this.opts.args.slice())];
       this.invoke(mm.m, self, mm.args);
     });
   },

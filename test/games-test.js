@@ -3,9 +3,9 @@ const fs = require('fs'), cp = require('child_process');
 const env = { ...process.env }; delete env.JAVA_TOOL_OPTIONS; delete env._JAVA_OPTIONS;
 function java(src) {
   const dir = fs.mkdtempSync('/tmp/gt-'); fs.writeFileSync(dir + '/Main.java', src);
-  const c = cp.spawnSync('javac', ['-d', dir, dir + '/Main.java'], { encoding: 'utf8', env });
+  const c = cp.spawnSync('javac', ['--enable-preview', '--release', '21', '-Xlint:-preview', '-d', dir, dir + '/Main.java'], { encoding: 'utf8', env });
   if (c.status !== 0) return { compile: c.stderr };
-  const r = cp.spawnSync('java', ['-cp', dir, 'Main'], { encoding: 'utf8', env });
+  const r = cp.spawnSync('java', ['--enable-preview', '-cp', dir, 'Main'], { encoding: 'utf8', env });
   return { out: r.stdout, err: r.stderr };
 }
 let bad = 0;

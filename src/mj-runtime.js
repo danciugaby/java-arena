@@ -73,7 +73,7 @@ function groupThousands(s) { const [i, f] = s.split('.'); const g = i.replace(/\
 const JAVA_LANG = new Set(['Throwable', 'Exception', 'Error', 'RuntimeException', 'ArithmeticException', 'NullPointerException', 'IllegalArgumentException',
   'IllegalStateException', 'NumberFormatException', 'IndexOutOfBoundsException', 'ArrayIndexOutOfBoundsException', 'StringIndexOutOfBoundsException',
   'ClassCastException', 'UnsupportedOperationException', 'StackOverflowError', 'NegativeArraySizeException', 'InterruptedException', 'CloneNotSupportedException',
-  'AssertionError', 'OutOfMemoryError', 'ArrayStoreException', 'SecurityException']);
+  'AssertionError', 'OutOfMemoryError', 'ArrayStoreException', 'SecurityException', 'ReflectiveOperationException', 'IllegalAccessException', 'ClassNotFoundException']);
 const JAVA_UTIL_EX = new Set(['NoSuchElementException', 'ConcurrentModificationException', 'InputMismatchException', 'EmptyStackException', 'MissingFormatArgumentException', 'IllegalFormatConversionException', 'UnknownFormatConversionException', 'DuplicateFormatFlagsException']);
 const BUILTIN_EX = {
   Throwable: null, Exception: 'Throwable', Error: 'Throwable', RuntimeException: 'Exception',
@@ -87,7 +87,8 @@ const BUILTIN_EX = {
   ArrayStoreException: 'RuntimeException', SecurityException: 'RuntimeException', MatchException: 'RuntimeException',
   StackOverflowError: 'Error', OutOfMemoryError: 'Error', AssertionError: 'Error',
   IOException: 'Exception', FileNotFoundException: 'IOException', UncheckedIOException: 'RuntimeException', InterruptedException: 'Exception',
-  CloneNotSupportedException: 'Exception', TimeoutException: 'Exception', ExecutionException: 'Exception'
+  CloneNotSupportedException: 'Exception', TimeoutException: 'Exception', ExecutionException: 'Exception',
+  ReflectiveOperationException: 'Exception', IllegalAccessException: 'ReflectiveOperationException', ClassNotFoundException: 'ReflectiveOperationException'
 };
 function qualifiedExName(n) {
   if (JAVA_LANG.has(n) || n === 'MatchException') return 'java.lang.' + n;
@@ -254,6 +255,49 @@ class Interp {
         if (missing) this.semErr(`${d.anonBase ? 'anonymous class' : c.name} is not abstract and does not override abstract method ${missing.n}(${missing.params.map(p => typeStr(p.type)).join(',')}) in ${missing.cls.name}`, d.ln);
       }
       // @Override-like check: final methods
+    }
+    this.checkImplicitSuper(decls);
+    this.checkThrows(decls);
+  }
+  // javac: a constructor without this(...)/super(...) calls super(), which must exist
+  checkImplicitSuper(decls) {
+    for (const d of decls) {
+      const c = this.classes.get(d.name), sc = c && c.superclass;
+      if (!c || d.anonBase || c.kind !== 'class' || !sc || sc.builtin || sc.kind !== 'class' || !sc.ctors.length) continue;
+      if (sc.ctors.some(k => k.params.length === 0 || (k.params.length === 1 && k.params[0].varargs))) continue;
+      const msg = `constructor ${sc.name} in class ${sc.name} cannot be applied to given types;`;
+      if (!c.ctors.length) this.semErr(msg, d.ln);
+      for (const k of c.ctors) if (!k.body.body.some(s => s.k === 'ctorcall')) this.semErr(msg, k.ln);
+    }
+  }
+  // javac: "throw new X(...)" with a checked X must be caught or declared (lambdas and anonymous classes are left to the runtime)
+  checkThrows(decls) {
+    const isChecked = (n) => { const c = this.classes.get(n); return !!(c && this.clsIsA(c, 'Throwable') && !this.clsIsA(c, 'RuntimeException') && !this.clsIsA(c, 'Error')); };
+    const covers = (n, list) => { const c = this.classes.get(n); return list.some(t => t && this.clsIsA(c, t)); };
+    const seen = new Set();
+    const walk = (node, caught) => {
+      if (!node || typeof node !== 'object' || seen.has(node)) return;
+      seen.add(node);
+      if (Array.isArray(node)) { for (const x of node) walk(x, caught); return; }
+      if (node.k === 'lambda') return;
+      if (node.k === 'try') {
+        const inner = caught.concat(node.catches.flatMap(c => c.types.map(t => t && t.n)));
+        walk(node.resources, inner); walk(node.block, inner);
+        for (const c of node.catches) walk(c.block, caught);
+        walk(node.fin, caught); return;
+      }
+      if (node.k === 'throw' && node.e && node.e.k === 'new' && !node.e.body && node.e.type) {
+        const n = node.e.type.n;
+        if (isChecked(n) && !covers(n, caught)) this.semErr(`unreported exception ${n}; must be caught or declared to be thrown`, node.ln);
+      }
+      if (node.k === 'new' && node.body) { walk(node.args, caught); return; }
+      for (const key in node) { if (key === 'type' || key === 'ret' || key === 'elem') continue; const v = node[key]; if (v && typeof v === 'object') walk(v, caught); }
+    };
+    for (const d of decls) {
+      for (const m of d.members || []) {
+        if ((m.k === 'method' || m.k === 'ctor') && m.body) walk(m.body, m.throws || []);
+        else if (m.k === 'compact') walk(m.body, []);
+      }
     }
   }
   findUnimplemented(c) {

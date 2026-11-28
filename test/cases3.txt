@@ -1,0 +1,96 @@
+=== book: unnamed patterns
+--- src
+public class Main {
+    sealed interface Shape permits Circle, Rectangle, Triangle {}
+    record Circle(double radius) implements Shape {}
+    record Rectangle(double width, double height) implements Shape {}
+    record Triangle(double base, double height) implements Shape {}
+    static String kind(Shape shape) {
+        return switch (shape) {
+            case Circle _ -> "round";
+            case Rectangle(double w, _) when w > 10 -> "wide";
+            case Rectangle _, Triangle _ -> "angular";
+        };
+    }
+    public static void main(String[] args) {
+        System.out.println(kind(new Circle(1)) + " " + kind(new Rectangle(20, 1)) + " " + kind(new Rectangle(2, 1)) + " " + kind(new Triangle(3, 4)));
+        try { Integer.parseInt("x"); } catch (NumberFormatException _) { System.out.println("Not a number"); }
+    }
+}
+--- out
+=== book: treemap
+--- src
+import java.util.TreeMap;
+public class Main {
+    public static void main(String[] args) {
+        TreeMap<Integer, String> treeMap = new TreeMap<>();
+        treeMap.put(5, "Five"); treeMap.put(1, "One"); treeMap.put(3, "Three"); treeMap.put(4, "Four");
+        System.out.println("First Key: " + treeMap.firstKey());
+        System.out.println("Last Key: " + treeMap.lastKey());
+        System.out.println("Head Map: " + treeMap.headMap(4));
+        System.out.println("Tail Map: " + treeMap.tailMap(3));
+        System.out.println("Sub Map: " + treeMap.subMap(2, 5));
+    }
+}
+--- out
+=== book: abstract demo
+--- src
+abstract class Shape {
+    public String category;
+    public abstract double area();
+    public abstract double perimeter();
+}
+class Circle extends Shape {
+    public static final double PI = 3.1415926535897;
+    protected double radius;
+    public Circle(double r) { this.radius = r; category = "Circle"; }
+    public double area() { return PI * radius * radius; }
+    public double perimeter() { return 2 * PI * radius; }
+}
+class Rectangle extends Shape {
+    protected double width, height;
+    public Rectangle(double width, double height) { category = "Rectangle"; this.width = width; this.height = height; }
+    public double area() { return width * height; }
+    public double perimeter() { return 2 * (width + height); }
+}
+public class Main {
+    public static void main(String args[]) {
+        Shape[] shapes = new Shape[4];
+        shapes[0] = new Circle(2.0); shapes[1] = new Rectangle(1.0, 3.0); shapes[2] = new Rectangle(4.0, 2.0); shapes[3] = new Circle(5.0);
+        double totalArea = 0;
+        for (int i = 0; i < shapes.length; i++) {
+            totalArea += shapes[i].area();
+            System.out.println("Category: " + shapes[i].category);
+            System.out.println("Perimeter: " + shapes[i].perimeter());
+            System.out.println("Area: " + shapes[i].area());
+        }
+        System.out.println("Total area: " + totalArea);
+    }
+}
+--- out
+=== book: threads and exceptions
+--- src
+public class Main {
+    static void demoproc() {
+        try { throw new NullPointerException("demo"); }
+        catch (NullPointerException e) { System.out.println("Caught inside demoproc."); throw e; }
+    }
+    public static void main(String args[]) {
+        try { demoproc(); } catch (NullPointerException e) { System.out.println("Recaught: " + e); }
+        try {
+            int a = args.length;
+            System.out.println("a = " + a);
+            int b = 42 / a;
+            int c[] = { 1 };
+            c[42] = 99;
+        } catch (ArithmeticException e) {
+            System.out.println("Divide by 0: " + e);
+        } catch (ArrayIndexOutOfBoundsException e) {
+            System.out.println("Array index oob: " + e);
+        }
+        System.out.println("After try/catch blocks.");
+        Thread t = Thread.currentThread();
+        System.out.println("Current thread: " + t);
+    }
+}
+--- out

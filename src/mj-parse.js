@@ -303,9 +303,9 @@ class Parser {
     if (this.isId(decl.name) && this.is('(', 1) && !decl.implicit) {
       this.next();
       const params = this.parseParams();
-      this.skipThrows();
+      const throws = this.skipThrows();
       const body = this.parseBlock();
-      decl.members.push({ k: 'ctor', params, body, mods, ln: startTok.line });
+      decl.members.push({ k: 'ctor', params, body, mods, throws, ln: startTok.line });
       return;
     }
     if (decl.kind === 'record' && this.isId(decl.name) && this.is('{', 1)) {
@@ -323,7 +323,8 @@ class Parser {
     if (this.is('(')) {
       const params = this.parseParams();
       let dims = 0; while (this.is('[')) { this.next(); this.expect(']'); dims++; }
-      this.skipThrows();
+      const throws = this.skipThrows();
+      if (!this.is('{') && !this.is(';') && this.peek().t !== 'eof') this.expect(';');
       let body = null;
       if (this.is(';')) { this.next(); }
       else body = this.parseBlock();
@@ -331,7 +332,7 @@ class Parser {
       const isAbstract = mods.has('abstract') || (iface && !body);
       if (!body && !isAbstract && !mods.has('native')) this.err('missing method body, or declare abstract', nameTok);
       if (body && mods.has('abstract')) this.err('abstract methods cannot have a body', nameTok);
-      decl.members.push({ k: 'method', n: name, params, ret: dims ? { ...type, dims: type.dims + dims } : type, body, mods, isStatic, isAbstract, isDefault: mods.has('default'), ln: nameTok.line });
+      decl.members.push({ k: 'method', n: name, params, ret: dims ? { ...type, dims: type.dims + dims } : type, body, mods, isStatic, isAbstract, isDefault: mods.has('default'), throws, ln: nameTok.line });
       return;
     }
     // fields
@@ -350,7 +351,7 @@ class Parser {
     }
     this.expect(';');
   }
-  skipThrows() { if (this.is('throws')) { this.next(); this.parseType(); while (this.is(',')) { this.next(); this.parseType(); } } }
+  skipThrows() { const out = []; if (this.is('throws')) { this.next(); out.push(this.parseType().n); while (this.is(',')) { this.next(); out.push(this.parseType().n); } } return out; }
   parseParams() {
     this.expect('(');
     const ps = [];
@@ -632,6 +633,7 @@ class Parser {
     this.expect('(');
     const subs = [];
     while (!this.is(')')) {
+      if (this.isId('_') && (this.is(',', 1) || this.is(')', 1))) { this.next(); subs.push({ k: 'any' }); if (this.is(',')) { this.next(); continue; } break; }
       const st = this.parseType();
       if (this.is('(')) subs.push(this.parseRecordPattern(st));
       else subs.push({ k: 'tpat', type: st, n: this.ident() });

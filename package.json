@@ -2,10 +2,10 @@
   "name": "java-arena",
   "version": "1.0.0",
   "private": true,
-  "description": "Java Arena: Java programming challenges that run in the browser, built on the course chapters",
+  "description": "Java Arena: Java programming challenges that run in the browser, built on the exercises and labs of the course book",
   "scripts": {
     "build": "./build-mj.sh && python3 build.py",
-    "test": "node test/run.js && node test/run.js test/cases2.txt && node test/challenges-test.js && node test/games-test.js"
+    "test": "node test/run.js && node test/run.js test/cases2.txt && node test/run.js test/cases3.txt && node test/challenges-test.js && node test/javac-check.js && node test/java-verify.js && node test/games-test.js"
   },
   "devDependencies": {
     "codemirror": "5.65.21"

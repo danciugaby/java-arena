@@ -11,13 +11,21 @@
   };
   const S = { lang: store.get('lang', 'ro'), nick: store.get('nick', ''), best: store.get('best', {}), games: store.get('games', {}), drafts: store.get('drafts', {}) };
   const save = () => { store.set('lang', S.lang); store.set('nick', S.nick); store.set('best', S.best); store.set('games', S.games); store.set('drafts', S.drafts); };
+  // content version 2: the challenges were rebuilt on the course book. Results and drafts of
+  // challenges whose statement changed are dropped (the robot challenge is unchanged).
+  const CONTENT = 2;
+  if (store.get('content', 1) < CONTENT) {
+    const keep = (o) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => k === 'robot'));
+    S.best = keep(S.best); S.drafts = keep(S.drafts);
+    store.set('content', CONTENT); save();
+  }
 
   // ---------- i18n ----------
   const T = {
     nav_map: ['Harta', 'Map'], nav_progress: ['Progres', 'Progress'],
     hero_eyebrow: ['Cursul de Java · capitolele 1–12', 'The Java course · chapters 1–12'],
     hero_title: ['Învață Java <em>jucând</em>.', 'Learn Java by <em>playing</em>.'],
-    hero_lede: ['Provocări de cod construite pe capitolele cursului. Scrii Java adevărat, programul rulează direct în browser, primești un scor și urci din liga Lemn până în Legendă.', 'Coding challenges built on the course chapters. You write real Java, it runs right in your browser, you get a score and climb from the Wood league to Legend.'],
+    hero_lede: ['Provocări de cod construite pe exercițiile, exemplele și laboratoarele din cartea cursului. Scrii Java adevărat, programul rulează direct în browser, primești un scor și urci din liga Lemn până în Legendă.', 'Coding challenges built on the exercises, examples and laboratories of the course book. You write real Java, it runs right in your browser, you get a score and climb from the Wood league to Legend.'],
     cta_play: ['Joacă: Robotul de cristale', 'Play: The Crystal Robot'], cta_map: ['Vezi toate provocările', 'See all challenges'],
     stat_xp: ['XP adunat', 'XP earned'], stat_leagues: ['ligi Aur sau mai sus', 'Gold leagues or better'], stat_done: ['provocări rezolvate', 'challenges solved'],
     demo_live: ['rulează live', 'running live'], demo_actions: ['acțiuni', 'actions'], demo_gems: ['cristale', 'crystals'], demo_map: ['harta', 'map'],
@@ -97,6 +105,16 @@
     switch: P('<path d="M6 4v6a3 3 0 0 0 3 3h9M14 9l4 4-4 4M6 20v-3"/>'),
     stream: P('<path d="M3 7c3-3 6 3 9 0s6 3 9 0M3 12c3-3 6 3 9 0s6 3 9 0M3 17c3-3 6 3 9 0s6 3 9 0"/>'),
     crown: P('<path d="M3 8l4 4 5-7 5 7 4-4-2 11H5z"/>'),
+    key: P('<circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L20 3M16 7l3 3M14 9l2 2"/>'),
+    grid: P('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/>'),
+    text: P('<path d="M4 6h16M4 10h10M4 14h16M4 18h8"/>'),
+    car: P('<path d="M3 16v-3l2-5h14l2 5v3z"/><circle cx="7.5" cy="16.5" r="1.8"/><circle cx="16.5" cy="16.5" r="1.8"/><path d="M5 13h14"/>'),
+    users: P('<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.2c2.6.3 4.5 2.6 4.5 5.8"/>'),
+    pair: P('<rect x="3" y="7" width="7" height="10" rx="1.5"/><rect x="14" y="7" width="7" height="10" rx="1.5"/><path d="M10 10h4M14 14h-4"/>'),
+    file: P('<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>'),
+    trophy: P('<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8M9.5 17h5"/>'),
+    record: P('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 12.5h8M8 16h5"/>'),
+    book: P('<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 21V5M8 7h7"/>'),
     eye: P('<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
     bug: P('<rect x="7" y="7" width="10" height="13" rx="5"/><path d="M12 7V4M9 4l1.5 2M15 4l-1.5 2M3 12h4M17 12h4M4 7l3 2M20 7l-3 2M4 18l3-2M20 18l-3-2"/>'),
     pipe: P('<rect x="2.5" y="9" width="5" height="6" rx="1"/><rect x="9.5" y="9" width="5" height="6" rx="1"/><rect x="16.5" y="9" width="5" height="6" rx="1"/><path d="M7.5 12h2M14.5 12h2"/>'),
@@ -109,27 +127,29 @@
   // ---------- progress model ----------
   const CH = Object.fromEntries(A.challenges.map(c => [c.id, c]));
   const GAMES = {
-    pipeline: { id: 'pipeline', icon: 'pipe', ch: '2', title: L('De la .java la procesor', 'From .java to the CPU'), blurb: L('Ordonează drumul codului prin JVM, uneltele JDK și versiunile Java.', 'Order the journey through the JVM, the JDK tools and the Java versions.'), max: 45 },
-    race: { id: 'race', icon: 'threads', ch: '7', title: L('Condiția de cursă', 'The Race Condition'), blurb: L('Fii planificatorul de fire și pierde o actualizare. Apoi încearcă cu synchronized.', 'Be the thread scheduler and lose an update. Then try with synchronized.'), max: 45 },
-    predict: { id: 'predict', icon: 'eye', ch: '3–9', title: L('Ce afișează?', 'What does it print?'), blurb: L('10 fragmente de cod, 20 de secunde fiecare. Ghicește ieșirea exactă.', '10 snippets, 20 seconds each. Guess the exact output.'), max: 60 },
-    bughunt: { id: 'bughunt', icon: 'bug', ch: '2–9', title: L('Vânătoarea de bug-uri', 'Bug Hunt'), blurb: L('Găsește linia pe care o semnalează compilatorul sau JVM-ul.', 'Find the line the compiler or the JVM complains about.'), max: 60 },
+    pipeline: { id: 'pipeline', icon: 'pipe', ch: '2 · 9 · 11', title: L('De la .java la procesor', 'From .java to the CPU'), blurb: L('Drumul lui Example.java prin JVM, uneltele JDK, pașii JDBC, bibliotecile din cap. 11 și versiunile Java.', 'The journey of Example.java through the JVM, the JDK tools, the JDBC steps, the chapter 11 libraries and the Java versions.'), max: 75 },
+    race: { id: 'race', icon: 'threads', ch: '7', title: L('Condiția de cursă', 'The Race Condition'), blurb: L('Ca în exercițiul 4 din cap. 7 și Laboratorul 7: fii planificatorul celor două fire, pierde o actualizare, apoi încearcă cu synchronized.', 'As in chapter 7, exercise 4 and Laboratory 7: be the scheduler of the two threads, lose an update, then try with synchronized.'), max: 45 },
+    predict: { id: 'predict', icon: 'eye', ch: '3–9', title: L('Ce afișează?', 'What does it print?'), blurb: L('10 exemple din carte, 20 de secunde fiecare. Ghicește ieșirea exactă.', '10 examples from the book, 20 seconds each. Guess the exact output.'), max: 60 },
+    bughunt: { id: 'bughunt', icon: 'bug', ch: '1–12', title: L('Vânătoarea de bug-uri', 'Bug Hunt'), blurb: L('Găsește linia pe care o semnalează compilatorul sau JVM-ul.', 'Find the line the compiler or the JVM complains about.'), max: 60 },
   };
+  // chapters and titles follow the course book ("Extensive LaTeX Guide"), chapters 1–12
   const CHAPTERS = [
-    { n: '01–02', title: L('Introducere și privire de ansamblu', 'Introduction and Java overview'), items: ['g:pipeline', 'c:hello'] },
-    { n: '03', title: L('Programare Java de bază', 'Basic Java programming'), items: ['c:robot', 'c:temps'] },
-    { n: '04', title: L('Programare orientată pe obiecte', 'Object-oriented programming'), items: ['c:bank'] },
-    { n: '05', title: L('OOP avansat: moștenire, clase abstracte, interfețe', 'Advanced OOP: inheritance, abstract classes, interfaces'), items: ['c:shapes'] },
-    { n: '06', title: L('Colecții Java', 'Java collections'), items: ['c:catalog'] },
-    { n: '07', title: L('Concepte avansate: excepții, fire de execuție, lambda', 'Advanced concepts: exceptions, threads, lambdas'), items: ['c:exceptions', 'g:race'] },
-    { n: '08', title: L('O privire atentă asupra colecțiilor', 'A closer look at Java collections'), items: ['c:brackets'] },
-    { n: '09', title: L('Java modern', 'Modern Java features'), items: ['c:patterns', 'c:streamgolf'] },
-    { n: '12', title: L('Laboratoare', 'Laboratory exercises'), items: ['c:boss'] },
+    { n: '01–02', title: L('Introducere și privire de ansamblu asupra Java', 'Introduction and Overview of Java'), items: ['g:pipeline', 'c:hello', 'c:password'] },
+    { n: '03', title: L('Programare Java de bază: sintaxă și structură', 'Basic Java Programming: Syntax and Structure'), items: ['c:arrays', 'c:robot', 'c:strings'] },
+    { n: '04', title: L('Programare orientată pe obiecte în Java', 'Object-Oriented Programming in Java'), items: ['c:vehicles', 'c:lab2'] },
+    { n: '05', title: L('Programare orientată pe obiecte avansată în Java', 'Advanced Object-Oriented Programming in Java'), items: ['c:shapes', 'c:dynstack'] },
+    { n: '06', title: L('Colecții Java', 'Java Collections'), items: ['c:words', 'c:generics'] },
+    { n: '07', title: L('Alte concepte de programare Java', 'More Java Programming Concepts'), items: ['c:exceptions', 'c:points', 'g:race'] },
+    { n: '08', title: L('O privire atentă asupra colecțiilor Java', 'A Closer Look at Java Collections'), items: ['c:scores'] },
+    { n: '09', title: L('Funcționalități Java moderne', 'Modern Java Features'), items: ['c:patterns', 'c:records', 'c:streams'] },
+    { n: '12', title: L('Exerciții de laborator', 'Laboratory Exercises'), items: ['c:csv', 'c:boss'] },
   ];
+
   const ORDER_ALL = [...CHAPTERS.flatMap(c => c.items), 'g:predict', 'g:bughunt'];
   const LXP = A.LEAGUE_XP;
   function totalXP() {
     let x = 0;
-    for (const id in S.best) x += LXP[S.best[id].league] || 0;
+    for (const id in S.best) if (CH[id]) x += LXP[S.best[id].league] || 0;
     for (const id in S.games) x += S.games[id].xp || 0;
     return x;
   }
@@ -430,6 +450,7 @@
     return h('button', { class: 'tile' + (c.featured ? ' featured' : '') + (c.boss ? ' boss' : ''), onclick: () => go('c-' + id) },
       h('span', { class: 'ico' }, icon(c.icon)),
       h('span', null, h('span', { class: 'kind' + (c.boss ? ' boss' : '') }, kindLabel), h('b', null, tr(c.title)), h('p', null, tr(c.blurb)),
+        c.src ? h('p', { class: 'src' }, icon('book'), tr(c.src)) : null,
         b && b.metric !== undefined && b.metric !== null ? h('p', { class: 'mono', style: 'margin-top:6px;font-size:12px;color:var(--dim)' }, `${t('best')}: ${metricText(c, b)}`) : null),
       badge(b && b.league));
   }
@@ -447,6 +468,7 @@
       h('button', { class: 'btn small ghost', onclick: () => go('map') }, icon('back'), t('back')),
       h('h1', null, tr(ch.title)),
       h('span', { class: 'chip' }, `${t('ch')} ${String(ch.ch).padStart(2, '0')}`),
+      ch.src ? h('span', { class: 'chip src', title: S.lang === 'en' ? 'Source in the course book' : 'Sursa din cartea cursului' }, icon('book'), tr(ch.src)) : null,
       h('span', { class: 'spacer', style: 'flex:1' }),
       h('span', { id: 'best-badge' }, badge(best && best.league)));
     main.append(head);
@@ -632,6 +654,11 @@
         return;
       }
       if (ch.visual === 'stack' && r && r.stackOf !== undefined) { vBody.append(stackViz(r.stackOf, r)); vBody.append(cmpCards(ts, r)); return; }
+      if (ch.visual === 'cells' && r && r.cells) {
+        vBody.append(h('div', { class: 'cells' }, r.cells.map(([lab, items]) => h('div', { class: 'cellrow' }, h('span', null, lab),
+          h('span', { class: 'boxes' }, items === null ? h('i', { class: 'bad' }, '?') : items.length ? items.map(v => h('i', null, v)) : h('i', { class: 'empty' }, '∅'))))));
+        vBody.append(cmpCards(ts, r)); return;
+      }
       vBody.append(cmpCards(ts, r));
     };
     const cmpCards = (ts, r) => {
@@ -729,7 +756,7 @@
     cv.width = w * dpr; cv.height = hgt * dpr; cv.style.height = hgt + 'px';
     const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
     c.fillStyle = '#17120e'; c.fillRect(0, 0, w, hgt);
-    const dims = items.map(d => d.k === 'Circle' ? [2 * d.p[0], 2 * d.p[0]] : d.k === 'Square' ? [d.p[0], d.p[0]] : d.k === 'Triangle' ? [d.p[2], triH(d.p)] : [d.p[0], d.p[1]]);
+    const dims = items.map(d => d.k === 'Circle' ? [2 * d.p[0], 2 * d.p[0]] : d.k === 'Square' ? [d.p[0], d.p[0]] : d.k === 'Triangle' ? (d.p.length === 2 ? [d.p[0], d.p[1]] : [d.p[2], triH(d.p)]) : [d.p[0], d.p[1]]);
     const slot = w / items.length; const maxD = Math.max(...dims.map(([a, b]) => Math.max(a, b)));
     const scale = Math.min((slot - 30) / maxD, 150 / maxD);
     items.forEach((d, i) => {
@@ -737,7 +764,10 @@
       c.lineWidth = 2; c.strokeStyle = d.ok ? '#7ed492' : '#ffb13d'; c.fillStyle = d.ok ? 'rgba(126,212,146,.14)' : 'rgba(255,177,61,.14)';
       c.beginPath();
       if (d.k === 'Circle') c.arc(cx, cy, d.p[0] * scale, 0, Math.PI * 2);
-      else if (d.k === 'Triangle') {
+      else if (d.k === 'Triangle' && d.p.length === 2) {
+        const [bs, ht] = d.p; const ox = cx - bs * scale / 2, oy = cy + ht * scale / 2;
+        c.moveTo(ox, oy); c.lineTo(ox + bs * scale, oy); c.lineTo(cx, oy - ht * scale); c.closePath();
+      } else if (d.k === 'Triangle') {
         const [a, b, cc] = d.p; const x = (b * b + cc * cc - a * a) / (2 * cc), y = Math.sqrt(Math.max(0, b * b - x * x));
         const ox = cx - cc * scale / 2, oy = cy + y * scale / 2;
         c.moveTo(ox, oy); c.lineTo(ox + cc * scale, oy); c.lineTo(ox + x * scale, oy - y * scale); c.closePath();
@@ -831,7 +861,7 @@
       const bar = h('i', { style: 'width:100%' });
       const optBtns = opts.map((o, i) => h('button', { class: 'opt', 'data-i': i, onclick: () => answer(i) }, h('kbd', null, i + 1), h('span', null, o)));
       const after = h('div');
-      body.append(h('div', { class: 'mono', style: 'color:var(--muted);font-size:13px;display:flex;justify-content:space-between' }, h('span', null, `${t('q_of')} ${qi + 1}/${qs.length} · ${t('ch')} ${q.ch}`), h('span', { class: 'num', id: 'tleft' }, '20s')),
+      body.append(h('div', { class: 'mono', style: 'color:var(--muted);font-size:13px;display:flex;justify-content:space-between' }, h('span', null, `${t('q_of')} ${qi + 1}/${qs.length} · ${q.src ? tr(q.src) : t('ch') + ' ' + q.ch}`), h('span', { class: 'num', id: 'tleft' }, '20s')),
         h('div', { class: 'timer' }, bar), codeBlock(q.code), h('div', { class: 'options' }, optBtns), after);
       let done = false;
       const answer = (i) => {
@@ -894,7 +924,7 @@
           runOut);
       };
       body.append(h('div', { class: 'mono', style: 'color:var(--muted);font-size:13px;display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px' },
-        h('span', null, `${t('round')} ${ri + 1}/${rounds.length} · ${t('ch')} ${b.ch}`), h('span', { style: `color:var(--${b.kind === 'compile' ? 'warn' : 'bad'})` }, b.kind === 'compile' ? t('bug_compile') : t('bug_runtime')), triesEl),
+        h('span', null, `${t('round')} ${ri + 1}/${rounds.length} · ${b.src ? tr(b.src) : t('ch') + ' ' + b.ch}`), h('span', { style: `color:var(--${b.kind === 'compile' ? 'warn' : 'bad'})` }, b.kind === 'compile' ? t('bug_compile') : t('bug_runtime')), triesEl),
         h('p', { style: 'margin:0 0 10px' }, t('bug_prompt')), block, after);
     };
     const finish = () => {
@@ -922,7 +952,7 @@
         const pts = Math.max(3, 15 - 3 * mistakes); total += pts; scoreB.textContent = total;
         body.append(h('div', { class: 'cta', style: 'margin-top:14px' }, h('span', { class: 'xpgain' }, `+${pts}`), h('button', { class: 'btn primary', id: 'pipe-next', onclick: () => { ri++; if (ri < G.PIPELINE.length) round(); else finish(); } }, t('next'), ' →')));
       };
-      body.append(h('div', { class: 'mono', style: 'color:var(--muted);font-size:13px;display:flex;gap:14px' }, h('span', null, `${t('round')} ${ri + 1}/${G.PIPELINE.length}`), mist),
+      body.append(h('div', { class: 'mono', style: 'color:var(--muted);font-size:13px;display:flex;gap:14px' }, h('span', null, `${t('round')} ${ri + 1}/${G.PIPELINE.length}${R.src ? ' · ' + tr(R.src) : ''}`), mist),
         h('h2', { style: 'font-size:20px;margin:10px 0 4px' }, tr(R.title)), h('p', { style: 'color:var(--muted);margin:0 0 10px' }, tr(R.prompt)));
       if (R.kind === 'order') {
         const lane = h('ol', { class: 'lane' });
@@ -947,7 +977,7 @@
         body.append(h('div', { class: 'match' }, h('div', { class: 'colm' }, tools), h('div', { class: 'colm' }, descs)));
       }
     };
-    const finish = () => { body.innerHTML = ''; const gain = recordGame('pipeline', total, total); endCard(body, g, `${total} / 45 ${t('points')}`, [], gain, begin); };
+    const finish = () => { body.innerHTML = ''; const gain = recordGame('pipeline', total, total); endCard(body, g, `${total} / ${G.PIPELINE.length * 15} ${t('points')}`, [], gain, begin); };
     begin();
   }
 

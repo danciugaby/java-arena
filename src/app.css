@@ -371,3 +371,15 @@ table.prog button.linky { background: none; border: 0; padding: 0; color: var(--
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* book references */
+.tile .src { display: flex; align-items: center; gap: 6px; margin-top: 6px; font: 11.5px var(--font-mono); color: var(--dim); }
+.tile .src .i, .chip.src .i { width: 13px; height: 13px; }
+.chip.src { text-transform: none; letter-spacing: 0; color: var(--steam); border-color: rgba(108,208,219,.35); }
+/* the "cells" viewer: an array drawn as boxes */
+.cells { display: grid; gap: 12px; padding: 14px 16px 4px; margin-bottom: 6px; }
+.cellrow { display: grid; grid-template-columns: 92px 1fr; align-items: center; gap: 10px; font: 12px var(--font-mono); color: var(--muted); }
+.cellrow .boxes { display: flex; flex-wrap: wrap; gap: 4px; }
+.cellrow .boxes i { font-style: normal; min-width: 34px; height: 34px; display: grid; place-items: center; border-radius: 6px; border: 1px solid var(--line-2); background: var(--panel-2); color: var(--text); font: 600 13px var(--font-mono); }
+.cellrow .boxes i:last-child { border-color: var(--accent); }
+.cellrow .boxes i.empty, .cellrow .boxes i.bad { color: var(--dim); border-style: dashed; }

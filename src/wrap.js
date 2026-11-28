@@ -10,6 +10,6 @@ function wrapSnippet(code) {
       decls.push(...block.map(x => '    ' + x)); i = j - 1;
     } else stmts.push('        ' + l);
   }
-  return `import java.util.*;\nimport java.util.stream.*;\n\npublic class Main {\n${decls.join('\n')}${decls.length ? '\n\n' : ''}    public static void main(String[] args) {\n${stmts.join('\n')}\n    }\n}\n`;
+  return `import java.util.*;\nimport java.util.function.*;\nimport java.util.stream.*;\n\npublic class Main {\n${decls.join('\n')}${decls.length ? '\n\n' : ''}    public static void main(String[] args) {\n${stmts.join('\n')}\n    }\n}\n`;
 }
 if (typeof module !== 'undefined') module.exports = wrapSnippet;

@@ -25,11 +25,11 @@ function realJava(src, stdin) {
   const dir = fs.mkdtempSync('/tmp/jt-');
   fs.writeFileSync(path.join(dir, 'Main.java'), src);
   const env = { ...process.env }; delete env.JAVA_TOOL_OPTIONS; delete env._JAVA_OPTIONS;
-  const comp = cp.spawnSync('javac', ['-d', dir, '-encoding', 'UTF-8', path.join(dir, 'Main.java')], { encoding: 'utf8', env });
+  const comp = cp.spawnSync('javac', ['--enable-preview', '--release', '21', '-Xlint:-preview', '-d', dir, '-encoding', 'UTF-8', path.join(dir, 'Main.java')], { encoding: 'utf8', env });
   let res;
   if (comp.status !== 0) res = { compile: comp.stderr };
   else {
-    const run = cp.spawnSync('java', ['-Xss2m', '-cp', dir, 'Main'], { input: stdin, encoding: 'utf8', env, timeout: 8000 });
+    const run = cp.spawnSync('java', ['--enable-preview', '-Xss2m', '-cp', dir, 'Main'], { input: stdin, encoding: 'utf8', env, timeout: 8000 });
     res = { stdout: run.stdout, stderr: run.stderr, timeout: !!run.error };
   }
   cache[key] = res;

@@ -293,6 +293,7 @@ class JMap {
         case 'higherKey': { for (const e of es) if (cmp(e.k, a) > 0) return e.k; return null; }
         case 'headMap': { const m = new JMap('TreeMap', this.cmp); for (const e of es) if (cmp(e.k, a) < 0 || (b === true && cmp(e.k, a) === 0)) m.put(I, e.k, e.v); return m; }
         case 'tailMap': { const m = new JMap('TreeMap', this.cmp); for (const e of es) if (cmp(e.k, a) > 0 || (b !== false && cmp(e.k, a) === 0)) m.put(I, e.k, e.v); return m; }
+        case 'subMap': { const hi = args.length === 4 ? args[2] : b, loInc = args.length === 4 ? b !== false : true, hiInc = args.length === 4 ? args[3] === true : false; const m = new JMap('TreeMap', this.cmp); for (const e of es) { const c1 = cmp(e.k, a), c2 = cmp(e.k, hi); if ((c1 > 0 || (loInc && c1 === 0)) && (c2 < 0 || (hiInc && c2 === 0))) m.put(I, e.k, e.v); } return m; }
         case 'descendingMap': case 'reversed': { const m = new JMap('LinkedHashMap'); for (const e of es.reverse()) m.put(I, e.k, e.v); return m; }
         case 'descendingKeySet': return this.view(I, es.reverse().map(e => e.k), 'keys');
       }
